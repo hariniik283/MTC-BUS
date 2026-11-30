@@ -1,0 +1,19 @@
+{
+  "name": "mtc-bus-cli",
+  "version": "1.0.0",
+  "description": "Chennai MTC bus travel time + fare, terminal only (no UI, no dependencies)",
+  "type": "module",
+  "bin": {
+    "mtc": "bin/mtc.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "api": "node src/server.js",
+    "cli": "node bin/mtc.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}
