@@ -13,7 +13,8 @@
     "start": "node src/server.js",
     "api": "node src/server.js",
     "cli": "node bin/mtc.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "openapi": "node scripts/export_openapi.js"
   },
   "license": "MIT"
 }

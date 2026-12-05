@@ -5,11 +5,14 @@
 //   GET  /api/stops?q=pondy
 //   GET  /api/routes?q=21G
 //   GET  /health
+//   GET  /docs          Swagger UI (interactive documentation)
+//   GET  /openapi.json  the OpenAPI 3 specification
 //
 // Environment variables (all optional):
 //   PORT=3000          HOST=0.0.0.0        RATE_LIMIT=60 (requests/min/IP, 0 = off)
 //   API_KEY=secret     (if set, clients must send header  X-API-Key: secret)
 //   CORS_ORIGIN=*      (set to your website origin to restrict browsers)
+//   PUBLIC_URL=https://your-service.onrender.com   (adds your public URL to the Swagger "Servers" list)
 //   TRUST_PROXY=1      (behind Render/Nginx/Cloudflare: use X-Forwarded-For for the client IP)
 import http from 'node:http'
 import os from 'node:os'
@@ -17,6 +20,7 @@ import path from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { createService, CATEGORIES, CONCESSIONS } from './api.js'
+import { buildOpenApi, swaggerHtml } from './openapi.js'
 
 const STATUS = {
   MISSING_PARAM: 400, BAD_PARAM: 400, BAD_TIME: 400, BAD_CATEGORY: 400, BAD_CONCESSION: 400, SAME_PLACE: 400,
@@ -28,6 +32,7 @@ const MAX_TEXT = 100
 const DOCS = {
   name: 'MTC Bus API',
   description: 'Chennai MTC bus travel time and fare. Times come from the scheduled timetable, not live GPS.',
+  documentation: { swaggerUi: '/docs', openapi: '/openapi.json' },
   endpoints: {
     'GET /api/journey': {
       query: {
@@ -74,6 +79,8 @@ export function createApp(svc = createService(), env = process.env) {
   const apiKey = env.API_KEY || ''
   const corsOrigin = env.CORS_ORIGIN || '*'
   const trustProxy = env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true'
+  const openApiDoc = buildOpenApi({ publicUrl: env.PUBLIC_URL || '', apiKeyRequired: !!apiKey })
+  const OPEN_ROUTES = new Set(['/', '/docs', '/openapi.json']) // readable without an API key
 
   // ---- tiny in-memory rate limiter (per client IP, fixed 60 s window) ----
   const hits = new Map()
@@ -104,6 +111,16 @@ export function createApp(svc = createService(), env = process.env) {
       ...headers
     })
     res.end(json)
+  }
+  const sendHtml = (res, html, headers = {}) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(html),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=300',
+      ...headers
+    })
+    res.end(html)
   }
   const fail = (res, error, message, extra = {}) => send(res, STATUS[error] || 400, { ok: false, error, message }, extra)
 
@@ -153,7 +170,7 @@ export function createApp(svc = createService(), env = process.env) {
       if (route === '/health') return send(res, 200, { status: 'ok', ...svc.meta, uptimeSeconds: Math.round(process.uptime()) })
 
       // ---- API key (optional) ----
-      if (apiKey && route !== '/') {
+      if (apiKey && !OPEN_ROUTES.has(route)) {
         const given = Buffer.from(String(req.headers['x-api-key'] || ''))
         const want = Buffer.from(apiKey)
         if (given.length !== want.length || !timingSafeEqual(given, want)) {
@@ -177,6 +194,8 @@ export function createApp(svc = createService(), env = process.env) {
       }
 
       if (route === '/') return send(res, 200, DOCS, rl)
+      if (route === '/openapi.json' && req.method === 'GET') return send(res, 200, openApiDoc, rl)
+      if (route === '/docs' && req.method === 'GET') return sendHtml(res, swaggerHtml(), rl)
 
       if (route === '/api/journey') {
         let input
@@ -233,6 +252,7 @@ if (isMain) {
     for (const list of Object.values(os.networkInterfaces()))
       for (const n of list || []) if (n.family === 'IPv4' && !n.internal) console.log(`  Network:  http://${n.address}:${port}/   (other devices on your Wi-Fi/LAN)`)
     console.log(`  Try:      http://localhost:${port}/api/journey?from=Tambaram&to=Broadway`)
+    console.log(`  Docs:     http://localhost:${port}/docs   (Swagger UI)`)
     console.log(`  Rate limit: ${process.env.RATE_LIMIT === '0' ? 'off' : (process.env.RATE_LIMIT || 60) + ' req/min/IP'} · API key: ${process.env.API_KEY ? 'required' : 'not required'}`)
     console.log('Press Ctrl+C to stop.')
   })

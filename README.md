@@ -1,4 +1,10 @@
-# MTC Bus CLI — Chennai bus travel time & fare (terminal only)
+# MTC Bus CLI
+
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-node:test-blue)](test)
+
+**Chennai MTC bus route, travel-time, and fare lookup for the terminal or HTTP.**
 
 Type a starting stop and a destination stop (or call it over HTTP, see below) → get **how many minutes the bus takes** and **the fare**.
 No web UI, no server, **no `npm install`** (zero dependencies). Pure Node.js.
@@ -6,8 +12,39 @@ No web UI, no server, **no `npm install`** (zero dependencies). Pure Node.js.
 Data: Chennai MTC bus timetable (GTFS feed `2026-03-30`: 3,862 route patterns, 5,546 stops)
 and the official MTC stage-wise fare table (G.O. Ms. No. 48, Transport Dept., 28-01-2018).
 
+## Features
+
+- Find the quickest direct or 1–2-change bus journey
+- Get scheduled riding time, waiting time, walking time, and fare
+- Search stops with aliases and typo-tolerant matching
+- Choose a bus category or an available concession
+- Use the CLI interactively or with JSON output for scripts
+- Run a zero-dependency HTTP API with Swagger UI and OpenAPI 3.0.3
+- Apply optional API-key protection, CORS, rate limiting, and public server URLs
+
 ## Requirements
 Node.js **18 or newer** (check with `node --version`). Nothing else.
+
+## Installation
+
+### Run from source
+
+```bash
+git clone https://github.com/hariniik283/mtc-bus-cli.git
+cd mtc-bus-cli
+node bin/mtc.js --help
+```
+
+No dependency installation is required. This project uses only Node.js built-in modules.
+
+### Install as a global CLI
+
+```bash
+npm install -g .
+mtc "Tambaram" "Broadway"
+```
+
+The package name and executable are both `mtc`.
 
 ## Run
 
@@ -81,6 +118,8 @@ MTC Bus API running
 | `GET /api/stops?q=pondy` | search stop names |
 | `GET /api/routes?q=21G` | look up a bus number |
 | `GET /health` | is the server up |
+| `GET /docs` | Swagger UI (interactive documentation) |
+| `GET /openapi.json` | OpenAPI 3 specification |
 | `GET /` | list of endpoints |
 
 Response (shortened):
@@ -125,9 +164,32 @@ print(requests.get("http://localhost:3000/api/journey", params={"from": "Tambara
 | `RATE_LIMIT` | `60` | max requests per minute per IP (`0` = off) |
 | `API_KEY` | *(none)* | if set, callers must send header `X-API-Key: <value>` |
 | `CORS_ORIGIN` | `*` | set to your website, e.g. `https://myapp.com`, to limit browser access |
+| `PUBLIC_URL` | *(none)* | your public address, shown in Swagger's "Servers" list |
 | `TRUST_PROXY` | off | set `1` on hosting platforms so rate limiting sees real client IPs |
 
 PowerShell example: `$env:PORT=8080; $env:API_KEY="mysecret"; npm start`
+
+### Swagger documentation (interactive API docs)
+
+Once the server is running, open:
+
+| URL | What it is |
+|---|---|
+| `http://localhost:3000/docs` | **Swagger UI**: read every endpoint and press **Try it out** to call it from the browser |
+| `http://localhost:3000/openapi.json` | the machine-readable **OpenAPI 3.0.3** specification |
+
+On a deployed server it is the same paths on your public address, e.g. `https://your-service.onrender.com/docs`.
+
+How it works: `src/openapi.js` builds the spec in one place; the server serves it at `/openapi.json`, and `/docs` is a
+small HTML page that loads Swagger UI (version 5.11.0) from the unpkg CDN and points it at `/openapi.json`.
+No extra npm package is needed. Viewers need internet access to unpkg.com; if it is blocked, the page tells them
+to open `/openapi.json` in https://editor.swagger.io instead.
+
+* **Set `PUBLIC_URL`** (e.g. `https://your-service.onrender.com`) so your public address appears in Swagger's "Servers" drop-down.
+* **With `API_KEY` set**, `/docs` and `/openapi.json` stay public, and Swagger shows an **Authorize** button where callers paste the key.
+* **Export files:** `npm run openapi` writes `docs/openapi.json` and `docs/openapi.yaml` for Swagger Editor or Postman.
+* **Editing the docs:** change `src/openapi.js` only. `npm test` calls the real API and fails if any response no longer
+  matches the documented schema, so the docs cannot silently drift from the code.
 
 ### Deploying publicly on Render (summary)
 
@@ -190,8 +252,62 @@ console.log(r.best.timeMins, r.best.fare)   // e.g. 54  20
 ## Tests
 
 ```bash
-npm test        # or: node --test test/*.test.js
+node --test test/*.test.js
 ```
+
+Windows PowerShell may block `npm.ps1` with a script-execution policy. In that case, use the direct Node commands shown above and below:
+
+```powershell
+node bin/mtc.js "Tambaram" "Broadway"
+node --test test/*.test.js
+node scripts/export_openapi.js
+```
+
+To export the API specification:
+
+```bash
+node scripts/export_openapi.js
+```
+
+This writes `docs/openapi.json` and `docs/openapi.yaml`.
+
+## Project structure
+
+| Path | Purpose |
+|---|---|
+| `bin/mtc.js` | CLI entry point |
+| `src/cli.js` | Interactive and one-shot CLI behavior |
+| `src/api.js` | Journey service used by the CLI and HTTP server |
+| `src/planner.js` | Direct and transfer route planning |
+| `src/data.js` | Stop, route, alias, and timetable lookup |
+| `src/fares.js` | Stage-based fare calculation |
+| `src/server.js` | Node HTTP API |
+| `src/openapi.js` | OpenAPI 3 specification and Swagger HTML |
+| `data/` | Bus timetable and fare data |
+| `docs/` | Exported OpenAPI JSON and YAML |
+| `test/` | CLI, service, server, and documentation tests |
+
+## Troubleshooting
+
+- **No route found:** try a nearby stop name, include `--all`, or choose a different departure time.
+- **Late-night journey missing:** timetable coverage is limited roughly from 23:00 to 03:00.
+- **Unresolved stop:** use `node bin/mtc.js stops "<search text>"` to find the exact stop name.
+- **401 Unauthorized:** set `X-API-Key: <key>` when `API_KEY` is configured on the server.
+- **Port already in use:** set `PORT=8080` on Windows or start on another free port.
+- **Swagger UI cannot load:** check internet access to `unpkg.com`, or open `openapi.json` in Swagger Editor.
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a pull request:
+
+1. Keep changes focused and zero-dependency.
+2. Update the relevant CLI, API, or OpenAPI documentation.
+3. Add or update tests for changed behavior.
+4. Run `node --test test/*.test.js`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Refreshing the data (optional)
 
