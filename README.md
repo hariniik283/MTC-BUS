@@ -72,15 +72,6 @@ The project includes a **Web Interface, REST API and Terminal CLI**, built using
 
 **Dependencies:** Node.js built-in modules. No external npm dependencies are required.
 
-## 🚀 Live Application
-
-| Resource | Link |
-|---|---|
-| Web Application | [MTC Bus Journey Finder](https://mtc-bus.onrender.com/) |
-| REST API | [API Server](https://mtc-bus.onrender.com) |
-| API Documentation | [Swagger UI](https://mtc-bus.onrender.com/docs) |
-| OpenAPI Specification | [OpenAPI JSON](https://mtc-bus.onrender.com/openapi.json) |
-| Server Health | [Health Check](https://mtc-bus.onrender.com/health) |
 
 ## 💻 Getting Started
 
